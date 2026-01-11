@@ -204,62 +204,19 @@ export default function ExplorePage() {
             />
           </div>
 
-          {/* Popular & Top Rated Movies */}
+          {/* Top Rated & Popular Movies */}
           <div className="pt-8">
-            <Tabs defaultValue="popular" className="w-full">
+            <Tabs defaultValue="top-rated" className="w-full">
               <TabsList className="mb-6">
-                <TabsTrigger value="popular" className="flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4" />
-                  Popular Now
-                </TabsTrigger>
                 <TabsTrigger value="top-rated" className="flex items-center gap-2">
                   <Star className="h-4 w-4" />
                   Top Rated
                 </TabsTrigger>
+                <TabsTrigger value="popular" className="flex items-center gap-2">
+                  <TrendingUp className="h-4 w-4" />
+                  Popular Now
+                </TabsTrigger>
               </TabsList>
-
-              <TabsContent value="popular">
-                <p className="text-sm text-muted-foreground mb-4">
-                  Click on any movie to discover more films from the same director or studio
-                </p>
-                {isLoadingPopular ? (
-                  <MovieGrid>
-                    {[...Array(20)].map((_, i) => (
-                      <div key={i} className="space-y-2">
-                        <Skeleton className="h-60 w-full rounded-lg" />
-                        <Skeleton className="h-4 w-3/4" />
-                        <Skeleton className="h-3 w-1/2" />
-                      </div>
-                    ))}
-                  </MovieGrid>
-                ) : (
-                  <MovieGrid>
-                    {popularMovies.map((movie) => (
-                      <MovieCard
-                        key={movie.tmdbId}
-                        tmdbId={movie.tmdbId}
-                        title={movie.title}
-                        posterPath={movie.posterPath}
-                        releaseYear={movie.releaseYear}
-                        voteAverage={movie.voteAverage}
-                        isFavorite={favoriteIds.has(movie.tmdbId)}
-                        isInWatchlist={watchlistIds.has(movie.tmdbId)}
-                        onToggleFavorite={() => handleToggleFavorite(movie)}
-                        onToggleWatchlist={() => handleToggleWatchlist(movie)}
-                        onSelect={() =>
-                          handleSelectMovie({
-                            tmdbId: movie.tmdbId,
-                            title: movie.title,
-                            posterPath: movie.posterPath,
-                            releaseYear: movie.releaseYear,
-                            voteAverage: movie.voteAverage,
-                          })
-                        }
-                      />
-                    ))}
-                  </MovieGrid>
-                )}
-              </TabsContent>
 
               <TabsContent value="top-rated">
                 <p className="text-sm text-muted-foreground mb-4">
@@ -303,6 +260,49 @@ export default function ExplorePage() {
                   </MovieGrid>
                 )}
               </TabsContent>
+
+              <TabsContent value="popular">
+                <p className="text-sm text-muted-foreground mb-4">
+                  Click on any movie to discover more films from the same director or studio
+                </p>
+                {isLoadingPopular ? (
+                  <MovieGrid>
+                    {[...Array(20)].map((_, i) => (
+                      <div key={i} className="space-y-2">
+                        <Skeleton className="h-60 w-full rounded-lg" />
+                        <Skeleton className="h-4 w-3/4" />
+                        <Skeleton className="h-3 w-1/2" />
+                      </div>
+                    ))}
+                  </MovieGrid>
+                ) : (
+                  <MovieGrid>
+                    {popularMovies.map((movie) => (
+                      <MovieCard
+                        key={movie.tmdbId}
+                        tmdbId={movie.tmdbId}
+                        title={movie.title}
+                        posterPath={movie.posterPath}
+                        releaseYear={movie.releaseYear}
+                        voteAverage={movie.voteAverage}
+                        isFavorite={favoriteIds.has(movie.tmdbId)}
+                        isInWatchlist={watchlistIds.has(movie.tmdbId)}
+                        onToggleFavorite={() => handleToggleFavorite(movie)}
+                        onToggleWatchlist={() => handleToggleWatchlist(movie)}
+                        onSelect={() =>
+                          handleSelectMovie({
+                            tmdbId: movie.tmdbId,
+                            title: movie.title,
+                            posterPath: movie.posterPath,
+                            releaseYear: movie.releaseYear,
+                            voteAverage: movie.voteAverage,
+                          })
+                        }
+                      />
+                    ))}
+                  </MovieGrid>
+                )}
+              </TabsContent>
             </Tabs>
           </div>
         </div>
@@ -311,6 +311,7 @@ export default function ExplorePage() {
         <DiscoveryContainer
           selectedMovie={selectedMovie}
           onBack={handleBack}
+          onSelectMovie={handleSelectMovie}
         />
       )}
     </div>
