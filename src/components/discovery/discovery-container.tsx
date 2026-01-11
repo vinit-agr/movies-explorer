@@ -12,7 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { getImageUrl } from "@/lib/utils";
+import { getImageUrl, getMovieUrl } from "@/lib/utils";
 import { trackEvent } from "@/components/providers/posthog-provider";
 
 import { DiscoveryToggle, DiscoveryMode } from "./discovery-toggle";
@@ -217,6 +217,11 @@ export function DiscoveryContainer({
     voteAverage?: number;
   }) => {
     if (movie.tmdbId === displayedMovie.tmdbId) return;
+
+    // Update the URL using history API directly to avoid React re-render
+    // This updates the browser URL without triggering Next.js navigation
+    const newUrl = getMovieUrl(movie.title, movie.releaseYear, movie.tmdbId);
+    window.history.replaceState(window.history.state, '', newUrl);
 
     // Update the displayed movie immediately with basic info
     setDisplayedMovie({

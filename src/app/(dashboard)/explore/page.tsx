@@ -1,19 +1,21 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { Film, TrendingUp, Star } from "lucide-react";
 
 import { api } from "../../../../convex/_generated/api";
 import { MovieSearch } from "@/components/movie/movie-search";
-import { DiscoveryContainer } from "@/components/discovery/discovery-container";
 import { MovieCard } from "@/components/movie/movie-card";
 import { MovieGrid } from "@/components/movie/movie-grid";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { trackEvent } from "@/components/providers/posthog-provider";
+import { useMovieCache } from "@/components/providers/movie-cache-provider";
+import { getMovieUrl } from "@/lib/utils";
 
 interface SelectedMovie {
   tmdbId: number;
@@ -33,13 +35,22 @@ interface Movie {
 }
 
 export default function ExplorePage() {
+  const router = useRouter();
   const { user, isLoaded } = useUser();
   const { toast } = useToast();
-  const [selectedMovie, setSelectedMovie] = useState<SelectedMovie | null>(null);
-  const [popularMovies, setPopularMovies] = useState<Movie[]>([]);
-  const [topRatedMovies, setTopRatedMovies] = useState<Movie[]>([]);
-  const [isLoadingPopular, setIsLoadingPopular] = useState(true);
-  const [isLoadingTopRated, setIsLoadingTopRated] = useState(true);
+
+  // Use the movie cache for persistent storage across navigation
+  const {
+    popularMovies: cachedPopularMovies,
+    topRatedMovies: cachedTopRatedMovies,
+    isPopularLoaded,
+    isTopRatedLoaded,
+    setPopularMovies: setCachedPopularMovies,
+    setTopRatedMovies: setCachedTopRatedMovies,
+  } = useMovieCache();
+
+  const [isLoadingPopular, setIsLoadingPopular] = useState(!isPopularLoaded);
+  const [isLoadingTopRated, setIsLoadingTopRated] = useState(!isTopRatedLoaded);
 
   // Actions
   const getPopularMovies = useAction(api.tmdb.getPopularMovies);
@@ -81,8 +92,13 @@ export default function ExplorePage() {
     }
   }, [user, convexUser, createUser]);
 
-  // Fetch popular movies on mount (3 pages = 60 movies)
+  // Fetch popular movies on mount (3 pages = 60 movies) - skip if already cached
   useEffect(() => {
+    if (isPopularLoaded) {
+      setIsLoadingPopular(false);
+      return;
+    }
+
     async function fetchPopularMovies() {
       setIsLoadingPopular(true);
       try {
@@ -92,7 +108,7 @@ export default function ExplorePage() {
           getPopularMovies({ page: 3 }),
         ]);
         const allMovies = [...page1.results, ...page2.results, ...page3.results];
-        setPopularMovies(allMovies);
+        setCachedPopularMovies(allMovies);
       } catch (error) {
         console.error("Error fetching popular movies:", error);
       } finally {
@@ -100,10 +116,15 @@ export default function ExplorePage() {
       }
     }
     fetchPopularMovies();
-  }, [getPopularMovies]);
+  }, [getPopularMovies, isPopularLoaded, setCachedPopularMovies]);
 
-  // Fetch top rated movies on mount (3 pages = 60 movies)
+  // Fetch top rated movies on mount (3 pages = 60 movies) - skip if already cached
   useEffect(() => {
+    if (isTopRatedLoaded) {
+      setIsLoadingTopRated(false);
+      return;
+    }
+
     async function fetchTopRatedMovies() {
       setIsLoadingTopRated(true);
       try {
@@ -113,7 +134,7 @@ export default function ExplorePage() {
           getTopRatedMovies({ page: 3 }),
         ]);
         const allMovies = [...page1.results, ...page2.results, ...page3.results];
-        setTopRatedMovies(allMovies);
+        setCachedTopRatedMovies(allMovies);
       } catch (error) {
         console.error("Error fetching top rated movies:", error);
       } finally {
@@ -121,14 +142,12 @@ export default function ExplorePage() {
       }
     }
     fetchTopRatedMovies();
-  }, [getTopRatedMovies]);
+  }, [getTopRatedMovies, isTopRatedLoaded, setCachedTopRatedMovies]);
 
   const handleSelectMovie = (movie: SelectedMovie) => {
-    setSelectedMovie(movie);
-  };
-
-  const handleBack = () => {
-    setSelectedMovie(null);
+    // Navigate to the movie's unique URL
+    const url = getMovieUrl(movie.title, movie.releaseYear, movie.tmdbId);
+    router.push(url);
   };
 
   const handleToggleFavorite = async (movie: Movie) => {
@@ -183,137 +202,127 @@ export default function ExplorePage() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      {!selectedMovie ? (
-        // Search view
-        <div className="space-y-8">
-          <div className="text-center py-8">
-            <div className="flex items-center justify-center gap-2 mb-4">
-              <Film className="h-10 w-10 text-primary" />
-              <h1 className="text-3xl font-bold">Explore Movies</h1>
-            </div>
-            <p className="text-muted-foreground max-w-md mx-auto">
-              Search for a movie you love, then discover other great films from
-              the same director or studio.
-            </p>
+      <div className="space-y-8">
+        <div className="text-center py-8">
+          <div className="flex items-center justify-center gap-2 mb-4">
+            <Film className="h-10 w-10 text-primary" />
+            <h1 className="text-3xl font-bold">Explore Movies</h1>
           </div>
-
-          <div className="max-w-xl mx-auto">
-            <MovieSearch
-              onSelectMovie={handleSelectMovie}
-              placeholder="Search for a movie to start exploring..."
-            />
-          </div>
-
-          {/* Top Rated & Popular Movies */}
-          <div className="pt-8">
-            <Tabs defaultValue="top-rated" className="w-full">
-              <TabsList className="mb-6">
-                <TabsTrigger value="top-rated" className="flex items-center gap-2">
-                  <Star className="h-4 w-4" />
-                  Top Rated
-                </TabsTrigger>
-                <TabsTrigger value="popular" className="flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4" />
-                  Popular Now
-                </TabsTrigger>
-              </TabsList>
-
-              <TabsContent value="top-rated">
-                <p className="text-sm text-muted-foreground mb-4">
-                  Click on any movie to discover more films from the same director or studio
-                </p>
-                {isLoadingTopRated ? (
-                  <MovieGrid>
-                    {[...Array(20)].map((_, i) => (
-                      <div key={i} className="space-y-2">
-                        <Skeleton className="h-60 w-full rounded-lg" />
-                        <Skeleton className="h-4 w-3/4" />
-                        <Skeleton className="h-3 w-1/2" />
-                      </div>
-                    ))}
-                  </MovieGrid>
-                ) : (
-                  <MovieGrid>
-                    {topRatedMovies.map((movie) => (
-                      <MovieCard
-                        key={movie.tmdbId}
-                        tmdbId={movie.tmdbId}
-                        title={movie.title}
-                        posterPath={movie.posterPath}
-                        releaseYear={movie.releaseYear}
-                        voteAverage={movie.voteAverage}
-                        isFavorite={favoriteIds.has(movie.tmdbId)}
-                        isInWatchlist={watchlistIds.has(movie.tmdbId)}
-                        onToggleFavorite={() => handleToggleFavorite(movie)}
-                        onToggleWatchlist={() => handleToggleWatchlist(movie)}
-                        onSelect={() =>
-                          handleSelectMovie({
-                            tmdbId: movie.tmdbId,
-                            title: movie.title,
-                            posterPath: movie.posterPath,
-                            releaseYear: movie.releaseYear,
-                            voteAverage: movie.voteAverage,
-                          })
-                        }
-                      />
-                    ))}
-                  </MovieGrid>
-                )}
-              </TabsContent>
-
-              <TabsContent value="popular">
-                <p className="text-sm text-muted-foreground mb-4">
-                  Click on any movie to discover more films from the same director or studio
-                </p>
-                {isLoadingPopular ? (
-                  <MovieGrid>
-                    {[...Array(20)].map((_, i) => (
-                      <div key={i} className="space-y-2">
-                        <Skeleton className="h-60 w-full rounded-lg" />
-                        <Skeleton className="h-4 w-3/4" />
-                        <Skeleton className="h-3 w-1/2" />
-                      </div>
-                    ))}
-                  </MovieGrid>
-                ) : (
-                  <MovieGrid>
-                    {popularMovies.map((movie) => (
-                      <MovieCard
-                        key={movie.tmdbId}
-                        tmdbId={movie.tmdbId}
-                        title={movie.title}
-                        posterPath={movie.posterPath}
-                        releaseYear={movie.releaseYear}
-                        voteAverage={movie.voteAverage}
-                        isFavorite={favoriteIds.has(movie.tmdbId)}
-                        isInWatchlist={watchlistIds.has(movie.tmdbId)}
-                        onToggleFavorite={() => handleToggleFavorite(movie)}
-                        onToggleWatchlist={() => handleToggleWatchlist(movie)}
-                        onSelect={() =>
-                          handleSelectMovie({
-                            tmdbId: movie.tmdbId,
-                            title: movie.title,
-                            posterPath: movie.posterPath,
-                            releaseYear: movie.releaseYear,
-                            voteAverage: movie.voteAverage,
-                          })
-                        }
-                      />
-                    ))}
-                  </MovieGrid>
-                )}
-              </TabsContent>
-            </Tabs>
-          </div>
+          <p className="text-muted-foreground max-w-md mx-auto">
+            Search for a movie you love, then discover other great films from
+            the same director or studio.
+          </p>
         </div>
-      ) : (
-        // Discovery view
-        <DiscoveryContainer
-          selectedMovie={selectedMovie}
-          onBack={handleBack}
-          onSelectMovie={handleSelectMovie}
-        />
-      )}
+
+        <div className="max-w-xl mx-auto">
+          <MovieSearch
+            onSelectMovie={handleSelectMovie}
+            placeholder="Search for a movie to start exploring..."
+          />
+        </div>
+
+        {/* Top Rated & Popular Movies */}
+        <div className="pt-8">
+          <Tabs defaultValue="top-rated" className="w-full">
+            <TabsList className="mb-6">
+              <TabsTrigger value="top-rated" className="flex items-center gap-2">
+                <Star className="h-4 w-4" />
+                Top Rated
+              </TabsTrigger>
+              <TabsTrigger value="popular" className="flex items-center gap-2">
+                <TrendingUp className="h-4 w-4" />
+                Popular Now
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="top-rated">
+              <p className="text-sm text-muted-foreground mb-4">
+                Click on any movie to discover more films from the same director or studio
+              </p>
+              {isLoadingTopRated ? (
+                <MovieGrid>
+                  {[...Array(20)].map((_, i) => (
+                    <div key={i} className="space-y-2">
+                      <Skeleton className="h-60 w-full rounded-lg" />
+                      <Skeleton className="h-4 w-3/4" />
+                      <Skeleton className="h-3 w-1/2" />
+                    </div>
+                  ))}
+                </MovieGrid>
+              ) : (
+                <MovieGrid>
+                  {cachedTopRatedMovies.map((movie) => (
+                    <MovieCard
+                      key={movie.tmdbId}
+                      tmdbId={movie.tmdbId}
+                      title={movie.title}
+                      posterPath={movie.posterPath}
+                      releaseYear={movie.releaseYear}
+                      voteAverage={movie.voteAverage}
+                      isFavorite={favoriteIds.has(movie.tmdbId)}
+                      isInWatchlist={watchlistIds.has(movie.tmdbId)}
+                      onToggleFavorite={() => handleToggleFavorite(movie)}
+                      onToggleWatchlist={() => handleToggleWatchlist(movie)}
+                      onSelect={() =>
+                        handleSelectMovie({
+                          tmdbId: movie.tmdbId,
+                          title: movie.title,
+                          posterPath: movie.posterPath,
+                          releaseYear: movie.releaseYear,
+                          voteAverage: movie.voteAverage,
+                        })
+                      }
+                    />
+                  ))}
+                </MovieGrid>
+              )}
+            </TabsContent>
+
+            <TabsContent value="popular">
+              <p className="text-sm text-muted-foreground mb-4">
+                Click on any movie to discover more films from the same director or studio
+              </p>
+              {isLoadingPopular ? (
+                <MovieGrid>
+                  {[...Array(20)].map((_, i) => (
+                    <div key={i} className="space-y-2">
+                      <Skeleton className="h-60 w-full rounded-lg" />
+                      <Skeleton className="h-4 w-3/4" />
+                      <Skeleton className="h-3 w-1/2" />
+                    </div>
+                  ))}
+                </MovieGrid>
+              ) : (
+                <MovieGrid>
+                  {cachedPopularMovies.map((movie) => (
+                    <MovieCard
+                      key={movie.tmdbId}
+                      tmdbId={movie.tmdbId}
+                      title={movie.title}
+                      posterPath={movie.posterPath}
+                      releaseYear={movie.releaseYear}
+                      voteAverage={movie.voteAverage}
+                      isFavorite={favoriteIds.has(movie.tmdbId)}
+                      isInWatchlist={watchlistIds.has(movie.tmdbId)}
+                      onToggleFavorite={() => handleToggleFavorite(movie)}
+                      onToggleWatchlist={() => handleToggleWatchlist(movie)}
+                      onSelect={() =>
+                        handleSelectMovie({
+                          tmdbId: movie.tmdbId,
+                          title: movie.title,
+                          posterPath: movie.posterPath,
+                          releaseYear: movie.releaseYear,
+                          voteAverage: movie.voteAverage,
+                        })
+                      }
+                    />
+                  ))}
+                </MovieGrid>
+              )}
+            </TabsContent>
+          </Tabs>
+        </div>
+      </div>
     </div>
   );
 }
