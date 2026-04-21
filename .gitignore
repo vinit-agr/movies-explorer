@@ -36,3 +36,6 @@ next-env.d.ts
 
 # Convex
 .convex/
+
+# Claude Code local settings
+.claude/settings.local.json
